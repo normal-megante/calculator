@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import * as N from '../js/num.js';
 import {
   CATS, catByKey, unitOf, baseUnit, convert, convertAll, toBase, fromBase, valueText, plainDecimal, factorText,
-  factorLabel, sameValue, dmsText,
+  factorLabel, sameValue, dmsText, withMolar, substanceOf, validMolarText, SUBSTANCES, log10,
 } from '../js/unit.js';
 
 const d = (t) => N.parseDecimal(t);
@@ -18,7 +18,7 @@ test('種類と単位のそろい方', () => {
     assert.equal(new Set(keys).size, keys.length, `${c.name} の key が重なっている`);
     assert.ok(baseUnit(c), `${c.name} の基準の単位`);
     assert.ok(unitOf(c, c.from) && unitOf(c, c.to) && c.from !== c.to, `${c.name} の最初の単位`);
-    for (const u of c.units) assert.ok(u.affine || N.sign(u.inv ?? u.f) > 0, `${u.sym} の大きさ`);
+    for (const u of c.units) assert.ok(u.affine || N.sign(u.inv ?? u.log?.a ?? u.f) > 0, `${u.sym} の大きさ`);
   }
 });
 
@@ -132,7 +132,9 @@ test('どの単位からどの単位へも、もどすと元の数（ぴった�
       for (const b of c.units) {
         for (const x of xs) {
           const y = convert(c, a.key, b.key, x);
-          eq(convert(c, b.key, a.key, y), x, `${c.name} ${a.sym}→${b.sym}`);
+          // 対数の単位（マグニチュード）は概数なので、上から50桁で
+          if (a.log || b.log) assert.ok(sameValue(convert(c, b.key, a.key, y), x), `${c.name} ${a.sym}→${b.sym}`);
+          else eq(convert(c, b.key, a.key, y), x, `${c.name} ${a.sym}→${b.sym}`);
         }
       }
     }
@@ -189,4 +191,110 @@ test('角度：度・ラジアン・π rad・回転・分・秒・度分秒', ()
   assert.equal(dmsText(d('359.999999999')), '約 360°00′00″');   // 四捨五入で繰り上がる
   assert.equal(dmsText(deg), '約 57°17′44.81″');
   assert.equal(dmsText(d('1000000000')), null);
+});
+
+test('2026-12-14 に足した単位（長さ・重さ・面積・体積・速さ・エネルギー・圧力・データ）', () => {
+  eq(conv('len', 'nm', 'A', '1'), d('10'));
+  eq(conv('len', 'in', 'pt', '1'), d('72'));
+  eq(conv('len', 'fath', 'ft', '1'), d('6'));
+  eq(conv('len', 'jo', 'shaku', '1'), d('10'));
+  eq(conv('len', 'cho', 'ken', '1'), d('60'));
+  eq(conv('len', 'ri', 'cho', '1'), d('36'));
+  eq(conv('len', 'lsec', 'km', '1'), d('299792.458'));
+  eq(conv('mass', 'ct', 'g', '5'), d('1'));
+  eq(conv('mass', 'ozt', 'gr', '1'), d('480'));
+  eq(conv('mass', 'lb', 'gr', '1'), d('7000'));
+  eq(conv('mass', 'st', 'lb', '1'), d('14'));
+  eq(conv('mass', 'mg', 'ug', '1'), d('1000'));
+  eq(conv('area', 'se', 'tsubo', '1'), d('30'));
+  eq(conv('area', 'cho', 'tan', '1'), d('10'));
+  eq(conv('area', 'dome', 'm2', '2'), d('93510'));
+  eq(conv('vol', 'L', 'dL', '1'), d('10'));
+  eq(conv('vol', 'cm3', 'mL', '7'), d('7'));
+  eq(conv('vol', 'go', 'shakuv', '1'), d('10'));
+  eq(conv('vol', 'to', 'sho', '1'), d('10'));
+  eq(conv('vol', 'koku', 'to', '1'), d('10'));
+  eq(conv('vol', 'bbl', 'gal', '1'), d('42'));
+  eq(conv('vol', 'ukgal', 'L', '1'), d('4.54609'));
+  eq(conv('vol', 'dome', 'm3', '1'), d('1240000'));
+  eq(conv('speed', 'kms', 'kmh', '1'), d('3600'));
+  eq(conv('speed', 'mach', 'kmh', '1'), d('1225.044'));
+  eq(conv('speed', 'c', 'kms', '1'), d('299792.458'));
+  eq(conv('energy', 'eV', 'J', '1'), d('0.0000000000000000001602176634'));
+  eq(conv('energy', 'MJ', 'kWh', '3.6'), d('1'));
+  eq(conv('press', 'mbar', 'hPa', '1013'), d('1013'));
+  eq(conv('press', 'Torr', 'mmHg', '1'), d('1'));
+  eq(conv('data', 'PB', 'TB', '1'), d('1000'));
+  eq(conv('data', 'PiB', 'TiB', '1'), d('1024'));
+});
+
+test('通信速度・加速度・割合', () => {
+  eq(conv('net', 'Mbps', 'MBs', '100'), d('12.5'));        // 100Mbps ＝ 12.5MB/s
+  eq(conv('net', 'Gbps', 'Mbps', '1'), d('1000'));
+  eq(conv('net', 'MBs', 'Mbps', '1'), d('8'));
+  eq(conv('accel', 'G', 'ms2', '1'), d('9.80665'));
+  eq(conv('accel', 'ms2', 'gal', '1'), d('100'));
+  eq(conv('accel', 'kmhs', 'ms2', '18'), d('5'));
+  eq(conv('ratio', 'wari', 'pct', '3.5'), d('35'));         // 3割5分 ＝ 35%
+  eq(conv('ratio', 'rin', 'bu', '1'), d('0.1'));
+  eq(conv('ratio', 'pct', 'ppm', '1'), d('10000'));
+  eq(conv('ratio', 'x', 'permil', '0.025'), d('25'));
+});
+
+test('物質量（mol）：個・気体・重さ（物質をえらぶ）', () => {
+  eq(conv('amount', 'mol', 'n', '1'), d('602214076000000000000000'));
+  eq(conv('amount', 'mmol', 'umol', '1'), d('1000'));
+  // 0℃・1気圧の気体 1 mol ＝ 22.41396954… L
+  assert.equal(valueText(conv('amount', 'mol', 'gasL', '1')).text, '22.413969545…');
+  // 標準の物質は水（18.015 g/mol）
+  eq(conv('amount', 'mol', 'g', '2'), d('36.03'));
+  eq(conv('amount', 'g', 'mol', '18.015'), N.ONE);
+  eq(conv('amount', 'kg', 'mol', '18.015'), d('1000'));
+  // 物質をかえる
+  const amount = catByKey('amount');
+  const co2 = withMolar(amount, { key: 'co2' });
+  eq(convert(co2, 'mol', 'g', d('1')), d('44.009'));
+  eq(convert(co2, 'mg', 'mmol', d('44.009')), N.ONE);
+  assert.equal(unitOf(co2, 'g').read, '二酸化炭素 CO₂');
+  assert.equal(unitOf(co2, 'g').def, '1 ÷ 44.009 mol（二酸化炭素 CO₂ は 1 mol ＝ 44.009 g）');
+  assert.equal(unitOf(co2, 'mg').def, '1 ÷ 44,009 mol（二酸化炭素 CO₂ は 1 mol ＝ 44,009 mg）');
+  // 自分で打った 1 mol の重さ
+  const own = withMolar(amount, { key: 'custom', m: '40' });
+  eq(convert(own, 'g', 'mol', d('10')), d('0.25'));
+  assert.equal(unitOf(own, 'g').read, '1 mol ＝ 40 g の物質');
+  assert.equal(own.substance.custom, true);
+  // 打った数がおかしければ水に
+  assert.equal(substanceOf({ key: 'custom', m: '0' }).key, 'water');
+  assert.equal(substanceOf({ key: 'nothing' }).key, 'water');
+  assert.ok(validMolarText('58.44'));
+  assert.ok(!validMolarText('0'));
+  assert.ok(!validMolarText('1.1234567'));
+  assert.ok(!validMolarText('-3'));
+  // 一覧の物質は、どれも 0 より大きい数で key が重ならない
+  assert.equal(new Set(SUBSTANCES.map((s) => s.key)).size, SUBSTANCES.length);
+  for (const s of SUBSTANCES) assert.ok(validMolarText(s.m), s.name);
+  // 物質量でない種類はそのまま
+  assert.equal(withMolar(catByKey('len'), { key: 'co2' }), catByKey('len'));
+});
+
+test('地震：マグニチュードとエネルギー（10 の累乗）', () => {
+  // M 6.8 → 10^(1.5 × 6.8 ＋ 4.8) ＝ 10^15 J（ちょうど）
+  eq(conv('quake', 'M', 'J', '6.8'), N.frac(N.pow10(15)));
+  eq(conv('quake', 'PJ', 'M', '1'), d('6.8'));
+  eq(conv('quake', 'J', 'M', '1000000000000000000'), d('8.8'));
+  // M 7 は概数
+  const j7 = conv('quake', 'M', 'J', '7');
+  assert.equal(j7.q, false);
+  assert.equal(valueText(j7, 30).text.startsWith('1,995,262,314,968,879.6'), true);
+  assert.ok(sameValue(conv('quake', 'J', 'M', j7), d('7')));
+  // M が 1 大きいと 約31.6倍、2 大きいと 1000倍
+  assert.equal(valueText(N.div(conv('quake', 'M', 'J', '8'), conv('quake', 'M', 'J', '7'))).text.startsWith('31.6227766'), true);
+  eq(N.div(conv('quake', 'M', 'J', '8.8'), conv('quake', 'M', 'J', '6.8')), d('1000'));
+  // エネルギーは 0 より大きい数、M は −100〜100
+  const quake = catByKey('quake');
+  assert.ok(convertAll(quake, 'J', N.ZERO).error.startsWith('エネルギーは'));
+  assert.ok(convertAll(quake, 'TJ', d('-1')).error);
+  assert.ok(!convertAll(quake, 'M', d('-2')).error);         // 小さい地震はマイナスもある
+  assert.ok(convertAll(quake, 'M', d('101')).error);
+  assert.equal(log10(d('0.001')).n, -3n);
 });

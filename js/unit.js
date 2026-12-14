@@ -15,6 +15,9 @@
 //   note … 注意書き（一覧の、その単位のすぐ下に出す）
 //   dms  … 一覧のその単位の下に、度分秒（57°17′44.81″）も出す（角度の「度」）
 //   inv  … 逆数の単位（f のかわりに書く）。基準 ＝ inv ÷ 数（燃費の L/100km ＝ 100 ÷ km/L）
+//   log  … 対数の単位（f のかわりに書く）。基準 ＝ 10^(a × 数 ＋ b)（地震のマグニチュード）。いつも概数
+//   molar… 重さの単位を物質量（mol）にするとき（f のかわりに書く）。g いくつ分か。
+//          f ＝ molar ÷ 1 mol の重さ（g）。物質は画面でえらぶ（withMolar）
 // =========================================================
 import * as N from './num.js';
 import * as F from './format.js';
@@ -33,20 +36,27 @@ const RAW = [
     key: 'len', name: '長さ', base: 'm', from: 'cm', to: 'in',
     hint: 'インチ・フィートなどは国際的に決まった長さです（1インチ ＝ 2.54cm ちょうど）',
     units: [
+      { key: 'A', sym: 'Å', read: 'オングストローム', f: '0.0000000001', def: '100億分の1 m（0.1nm）', note: '原子の大きさに使います（水素原子は 約1Å）' },
       { key: 'nm', sym: 'nm', read: 'ナノメートル', f: '0.000000001', def: '10億分の1 m', note: '光の波長（目に見える光は 約380〜780nm）や、半導体の細かさに使います' },
       { key: 'um', sym: 'μm', read: 'マイクロメートル', f: '0.000001', def: '100万分の1 m（1000分の1 mm）', note: '「ミクロン」とも。髪の毛の太さは 約80μm' },
       { key: 'mm', sym: 'mm', f: '0.001' },
       { key: 'cm', sym: 'cm', f: '0.01' },
       { key: 'm', sym: 'm', f: '1' },
       { key: 'km', sym: 'km', f: '1000' },
+      { key: 'pt', sym: 'ポイント', read: 'pt', f: '0.0254/72', def: '72分の1 インチ（約0.353mm）', note: '文字の大きさ（Word の 10.5pt など）。1pt は 約0.353mm' },
       { key: 'in', sym: 'インチ', f: '0.0254', def: '2.54cm ちょうど（国際的なきまり）' },
       { key: 'ft', sym: 'フィート', f: '0.3048', def: '12インチ' },
       { key: 'yd', sym: 'ヤード', f: '0.9144', def: '3フィート' },
+      { key: 'fath', sym: 'ファゾム', f: '1.8288', def: '6フィート', note: '海の深さに使います。日本の「尋（ひろ）」も だいたい同じ（約1.8m）' },
       { key: 'mi', sym: 'マイル', f: '1609.344', def: '1760ヤード' },
-      { key: 'nmi', sym: '海里', read: 'かいり', f: '1852', def: '1852m ちょうど（国際的なきまり）', note: '海や空の道のりに使います' },
+      { key: 'nmi', sym: '海里', read: 'かいり', f: '1852', def: '1852m ちょうど（国際的なきまり）', note: '海や空の道のりに使います（船の速さの「ノット」は 1時間に1海里）' },
       { key: 'sun', sym: '寸', read: 'すん', f: '1/33', def: '1尺の10分の1' },
       { key: 'shaku', sym: '尺', read: 'しゃく', f: '10/33', def: '10/33 m（明治のきまり。約30.3cm）' },
       { key: 'ken', sym: '間', read: 'けん', f: '20/11', def: '6尺 ＝ 60/33 m（約1.82m）' },
+      { key: 'jo', sym: '丈', read: 'じょう', f: '100/33', def: '10尺（約3.03m）' },
+      { key: 'cho', sym: '町', read: 'ちょう', f: '1200/11', def: '60間（約109m）', note: '面積の「町」とは別です' },
+      { key: 'ri', sym: '里', read: 'り', f: '43200/11', def: '36町 ＝ 12960尺（約3.93km）', note: '昔の日本の道のり（「一里塚」の里）。海里とは別のものです' },
+      { key: 'lsec', sym: '光秒', read: 'こうびょう', f: '299792458', def: '光が1秒に進む距離（299,792,458m ちょうど）', note: '約30万km。月まで 約1.3光秒' },
       { key: 'au', sym: '天文単位', read: 'au', f: '149597870700', def: '149,597,870,700m ちょうど（2012年の国際的なきまり）', note: '太陽と地球のだいたいの距離（約1.5億km）。太陽系の中の距離に使います' },
       { key: 'ly', sym: '光年', read: 'こうねん', f: '9460730472580800', def: '光が1年（365.25日）に進む距離 ＝ 299,792,458 m/s × 31,557,600秒', note: '約9.46兆km。時間ではなく「長さ」の単位です' },
       { key: 'pc', sym: 'パーセク', read: 'pc', f: '96939420213600000/π', def: '648000/π 天文単位（1天文単位が角度の1秒に見える距離）', note: '約3.26光年。π を使うので答えは概数です（上から50桁）' },
@@ -55,12 +65,17 @@ const RAW = [
   {
     key: 'mass', name: '重さ', base: 'g', from: 'kg', to: 'lb',
     units: [
+      { key: 'ug', sym: 'μg', read: 'マイクログラム', f: '0.000001', def: '100万分の1 g', note: 'ビタミンなどの量に使います' },
       { key: 'mg', sym: 'mg', f: '0.001' },
       { key: 'g', sym: 'g', f: '1' },
       { key: 'kg', sym: 'kg', f: '1000' },
       { key: 't', sym: 'トン', f: '1000000', def: '1000kg' },
+      { key: 'ct', sym: 'カラット', read: 'ct', f: '0.2', def: '0.2g ちょうど', note: '宝石の重さ。金の「18K（18金）」の K は金の割合（純度）のことで、重さではありません' },
+      { key: 'gr', sym: 'グレイン', read: 'gr', f: '0.06479891', def: '7000分の1 ポンド', note: '麦の粒1つの重さから来た単位。昔のくすりの量など' },
       { key: 'oz', sym: 'オンス', f: '28.349523125', def: '16分の1ポンド', note: '金・銀の重さのオンス（トロイオンス 約31.1g）とはちがいます' },
+      { key: 'ozt', sym: 'トロイオンス', read: 'ozt', f: '31.1034768', def: '480グレイン', note: '金・銀・プラチナの重さと値段に使うオンス（ふつうのオンスより少し重い）' },
       { key: 'lb', sym: 'ポンド', f: '453.59237', def: '0.45359237kg ちょうど（国際的なきまり）' },
+      { key: 'st', sym: 'ストーン', read: 'st', f: '6350.29318', def: '14ポンド', note: 'イギリスで体重に使います' },
       { key: 'monme', sym: '匁', read: 'もんめ', f: '3.75', def: '1貫の1000分の1', note: '真珠の重さにも使います' },
       { key: 'kin', sym: '斤', read: 'きん', f: '600', def: '160匁', note: '食パンの「1斤」は別のきまりです（340g 以上）' },
       { key: 'kan', sym: '貫', read: 'かん', f: '3750', def: '3.75kg（明治のきまり）' },
@@ -77,9 +92,12 @@ const RAW = [
       { key: 'km2', sym: 'km²', f: '1000000' },
       { key: 'tsubo', sym: '坪', read: 'つぼ', f: '400/121', def: '1間 × 1間（20/11 m × 20/11 m）', note: '約3.31m²。だいたい2畳' },
       { key: 'jo', sym: '畳', read: 'じょう', f: '1.62', def: '不動産の広告のきまりの大きさ', note: '地方でちがいます（江戸間 約1.55m²・京間 約1.82m²）。ここでは広告のきまりの 1.62m²' },
-      { key: 'tan', sym: '反', read: 'たん', f: '120000/121', def: '300坪', note: '田や畑の広さ' },
+      { key: 'se', sym: '畝', read: 'せ', f: '12000/121', def: '30坪', note: '田や畑の広さ（約99m²）' },
+      { key: 'tan', sym: '反', read: 'たん', f: '120000/121', def: '300坪（10畝）', note: '田や畑の広さ' },
+      { key: 'cho', sym: '町', read: 'ちょう', f: '1200000/121', def: '3000坪（10反）', note: '田や畑・山林の広さ（約1ヘクタール）。長さの「町」とは別です' },
       { key: 'ft2', sym: '平方フィート', f: '0.09290304', def: '1フィート × 1フィート' },
       { key: 'ac', sym: 'エーカー', f: '4046.8564224', def: '43560平方フィート' },
+      { key: 'dome', sym: '東京ドーム', f: '46755', def: '46,755m²（建物が建っている広さ）', note: 'ニュースの「東京ドーム〇個分」。グラウンドだけなら 約1.3万m² なので、何で比べているかに注意' },
     ],
   },
   {
@@ -87,16 +105,24 @@ const RAW = [
     hint: '小さじ・大さじ・カップ・合は、日本のものです',
     units: [
       { key: 'mL', sym: 'mL', f: '1', note: '1mL ＝ 1cc ＝ 1cm³' },
+      { key: 'cm3', sym: 'cm³', f: '1', def: '1cm × 1cm × 1cm', note: 'mL と同じ大きさ' },
+      { key: 'dL', sym: 'dL', read: 'デシリットル', f: '100', def: '10分の1 L', note: '小学校で習う単位（1L ＝ 10dL）' },
       { key: 'L', sym: 'L', f: '1000' },
       { key: 'm3', sym: 'm³', f: '1000000', def: '1000L' },
       { key: 'tsp', sym: '小さじ', f: '5', def: '5mL（日本の計量スプーン）' },
       { key: 'tbsp', sym: '大さじ', f: '15', def: '15mL（日本の計量スプーン）' },
       { key: 'cup', sym: 'カップ', f: '200', def: '200mL（日本の計量カップ）', note: '日本の1カップは 200mL（アメリカは 約237mL）' },
+      { key: 'shakuv', sym: '勺', read: 'しゃく', f: '24010/1331', def: '1合の10分の1（約18mL）' },
       { key: 'go', sym: '合', read: 'ごう', f: '240100/1331', def: '1升の10分の1', note: 'お米の1合（約180mL）。炊飯器のカップと同じ' },
       { key: 'sho', sym: '升', read: 'しょう', f: '2401000/1331', def: '2401/1331 L（明治のきまり。約1.804L）', note: '一升びんの1升' },
+      { key: 'to', sym: '斗', read: 'と', f: '24010000/1331', def: '10升（約18L）', note: '一斗缶の斗' },
+      { key: 'koku', sym: '石', read: 'こく', f: '240100000/1331', def: '10斗 ＝ 100升（約180L）', note: 'お米の量（「加賀百万石」の石。昔は 大人1人が1年に食べるお米の量とされていました）' },
       { key: 'gal', sym: 'ガロン', f: '3785.411784', def: '231立方インチ（アメリカ）', note: 'アメリカのガロン（イギリスのガロンは 約4.546L）' },
+      { key: 'ukgal', sym: 'ガロン（英）', f: '4546.09', def: '4.54609L ちょうど（イギリス）', note: 'イギリスのガロン（アメリカのガロンより大きい）' },
       { key: 'floz', sym: '液量オンス', f: '29.5735295625', def: '128分の1ガロン（アメリカ）', note: 'アメリカの液量オンス' },
       { key: 'uscup', sym: 'カップ（米）', f: '236.5882365', def: '16分の1ガロン（アメリカ）', note: 'アメリカのレシピのカップ' },
+      { key: 'bbl', sym: 'バレル', f: '158987.294928', def: '42ガロン（アメリカ。約159L）', note: '石油の量に使います' },
+      { key: 'dome', sym: '東京ドーム', f: '1240000000000', def: '約124万m³（東京ドームの中の体積）', note: 'ニュースの「東京ドーム〇杯分」' },
     ],
   },
   {
@@ -127,8 +153,35 @@ const RAW = [
       { key: 'kmh', sym: 'km/h', read: '時速', f: '5/18', def: '1時間に 1km（1000m ÷ 3600秒）' },
       { key: 'ms', sym: 'm/s', read: '秒速', f: '1', def: '1秒に 1m' },
       { key: 'mmin', sym: 'm/分', read: '分速', f: '1/60', def: '1分に 1m' },
+      { key: 'kms', sym: 'km/s', read: '秒速 km', f: '1000', def: '1秒に 1km', note: 'ロケットや星の速さに使います（地球が太陽のまわりを回る速さは 約30km/s）' },
       { key: 'mph', sym: 'mph', read: 'マイル毎時', f: '0.44704', def: '1時間に 1マイル（1609.344m）' },
       { key: 'kn', sym: 'ノット', f: '463/900', def: '1時間に 1海里（1852m）', note: '船や飛行機の速さ' },
+      { key: 'mach', sym: 'マッハ', f: '340.29', def: '15℃ の空気の中の音の速さ（340.29 m/s）', note: '音の速さは気温で変わります（0℃ で 約331m/s、高い空の上はもっとおそい）。ここでは 15℃ の 340.29m/s（時速 約1225km）' },
+      { key: 'c', sym: '光速', read: 'こうそく', f: '299792458', def: '299,792,458 m/s ちょうど（光の速さ。メートルはこの数から決めている）', note: '約30万km/s。1秒で地球を 約7周半' },
+    ],
+  },
+  {
+    key: 'accel', name: '加速度', base: 'm/s²', from: 'G', to: 'ms2',
+    hint: '速さが 1秒ごとにどれだけ変わるか。地球の上で物が落ちるときは 約9.8 m/s²（＝ 1G）',
+    units: [
+      { key: 'ms2', sym: 'm/s²', read: 'メートル毎秒毎秒', f: '1', def: '1秒ごとに 1m/s ずつ速くなる' },
+      { key: 'gal', sym: 'ガル', read: 'Gal（cm/s²）', f: '0.01', def: '1秒ごとに 1cm/s ずつ速くなる（0.01 m/s²）', note: '地震の揺れの強さに使います。震度はガルだけでは決まりません（揺れの周期や続いた時間も使って計算します）' },
+      { key: 'G', sym: 'G', read: 'ジー（重力の何倍か）', f: '9.80665', def: '標準の重力加速度（9.80665 m/s² ちょうど）', note: 'ジェットコースターで 3〜5G くらい' },
+      { key: 'kmhs', sym: 'km/h毎秒', f: '5/18', def: '1秒ごとに 時速1km ずつ速くなる', note: '車や電車の加速（「0→100km/h が 5秒」なら 20 km/h毎秒）' },
+    ],
+  },
+  {
+    key: 'ratio', name: '割合', base: '小数', from: 'wari', to: 'pct',
+    hint: '割合の言い方の変換です。「3割5分」は 3.5割 と打つ（または 35%）',
+    units: [
+      { key: 'x', sym: '小数', read: '倍', f: '1', note: '1 で全部（100%）。0.35 なら 35%' },
+      { key: 'pct', sym: '%', read: 'パーセント', f: '0.01', def: '100分の1' },
+      { key: 'wari', sym: '割', read: 'わり', f: '0.1', def: '10分の1（10%）' },
+      { key: 'bu', sym: '分', read: 'ぶ', f: '0.01', def: '100分の1（1%）', note: '割合の「分（ぶ）」です（「5分5分」の分。時間の分ではありません）' },
+      { key: 'rin', sym: '厘', read: 'りん', f: '0.001', def: '1000分の1（0.1%）', note: '打率の「3割2分5厘」の厘' },
+      { key: 'permil', sym: '‰', read: 'パーミル', f: '0.001', def: '1000分の1', note: '鉄道の坂の急さなど（1000m 進んで 何m 上がるか）' },
+      { key: 'ppm', sym: 'ppm', f: '0.000001', def: '100万分の1', note: '空気の中の二酸化炭素は 約420ppm' },
+      { key: 'ppb', sym: 'ppb', f: '0.000000001', def: '10億分の1', note: 'とても少ない量の物質に使います' },
     ],
   },
   {
@@ -141,21 +194,40 @@ const RAW = [
       { key: 'MB', sym: 'MB', f: '8000000', def: '1000KB' },
       { key: 'GB', sym: 'GB', f: '8000000000', def: '1000MB' },
       { key: 'TB', sym: 'TB', f: '8000000000000', def: '1000GB' },
+      { key: 'PB', sym: 'PB', f: '8000000000000000', def: '1000TB' },
       { key: 'KiB', sym: 'KiB', f: '8192', def: '1024B' },
       { key: 'MiB', sym: 'MiB', f: '8388608', def: '1024KiB' },
       { key: 'GiB', sym: 'GiB', f: '8589934592', def: '1024MiB', note: 'Windows では、これを「GB」と表示します' },
       { key: 'TiB', sym: 'TiB', f: '8796093022208', def: '1024GiB' },
+      { key: 'PiB', sym: 'PiB', f: '9007199254740992', def: '1024TiB' },
+    ],
+  },
+  {
+    key: 'net', name: '通信速度', base: 'bps', from: 'Mbps', to: 'MBs',
+    hint: '回線の速さ（Mbps）はビット、ダウンロードの表示（MB/s）はバイト。1バイト ＝ 8ビットなので、数が 8倍ちがいます',
+    units: [
+      { key: 'bps', sym: 'bps', read: 'ビット毎秒', f: '1', note: '1秒に 1ビット' },
+      { key: 'kbps', sym: 'kbps', f: '1000' },
+      { key: 'Mbps', sym: 'Mbps', f: '1000000', note: '回線の速さ。「最大1Gbps」などは、いちばん速いときの値です（ふだんはもっとおそい）' },
+      { key: 'Gbps', sym: 'Gbps', f: '1000000000' },
+      { key: 'Bs', sym: 'B/s', read: 'バイト毎秒', f: '8', def: '1秒に 1バイト（8ビット）' },
+      { key: 'KBs', sym: 'KB/s', f: '8000', def: '1秒に 1000バイト' },
+      { key: 'MBs', sym: 'MB/s', f: '8000000', def: '1秒に 1000KB', note: 'ダウンロードやコピーの速さの表示' },
+      { key: 'GBs', sym: 'GB/s', f: '8000000000', def: '1秒に 1000MB' },
     ],
   },
   {
     key: 'energy', name: 'エネルギー', base: 'J', from: 'kcal', to: 'kJ',
     units: [
+      { key: 'eV', sym: 'eV', read: '電子ボルト', f: '0.0000000000000000001602176634', def: '電子1個を 1V で動かすエネルギー（1.602176634 × 10⁻¹⁹ J ちょうど）', note: '原子や光の粒のエネルギーに使います' },
       { key: 'J', sym: 'J', read: 'ジュール', f: '1' },
       { key: 'kJ', sym: 'kJ', f: '1000' },
+      { key: 'MJ', sym: 'MJ', f: '1000000', note: '都市ガスの熱量など（1m³ で 約45MJ）' },
       { key: 'cal', sym: 'cal', read: 'カロリー', f: '4.184', def: '4.184J（日本の計量法のきまり）' },
       { key: 'kcal', sym: 'kcal', f: '4184', def: '1000cal', note: '食べ物のカロリー' },
       { key: 'Wh', sym: 'Wh', f: '3600', def: '1W を1時間（3600秒）' },
       { key: 'kWh', sym: 'kWh', f: '3600000', def: '1000Wh', note: '電気代の単位' },
+      { key: 'BTU', sym: 'BTU', read: '英熱量', f: '1055.05585262', def: '1ポンドの水を 1℉ 温める熱（国際的なきまりの値）', note: 'アメリカのエアコンや暖房の能力に使います' },
     ],
   },
   {
@@ -163,10 +235,12 @@ const RAW = [
     units: [
       { key: 'Pa', sym: 'Pa', read: 'パスカル', f: '1' },
       { key: 'hPa', sym: 'hPa', f: '100', note: '天気予報の気圧' },
+      { key: 'mbar', sym: 'ミリバール', read: 'mbar', f: '100', def: '1000分の1 bar（hPa と同じ大きさ）', note: '日本の天気予報は 1992年まで ミリバール（いまは hPa。数は同じ）' },
       { key: 'kPa', sym: 'kPa', f: '1000' },
       { key: 'MPa', sym: 'MPa', f: '1000000' },
       { key: 'atm', sym: '気圧', f: '101325', def: '101325Pa ちょうど（標準の大気圧）' },
       { key: 'mmHg', sym: 'mmHg', f: '101325/760', def: '1気圧の760分の1', note: '血圧の単位' },
+      { key: 'Torr', sym: 'Torr', read: 'トル', f: '101325/760', def: '1気圧の760分の1', note: '真空の圧力に使います（mmHg と同じ大きさ）' },
       { key: 'bar', sym: 'bar', read: 'バール', f: '100000' },
       { key: 'kgfcm2', sym: 'kgf/cm²', f: '98066.5', def: '1kg の重さ（9.80665N）が 1cm² にかかる', note: '昔のタイヤの空気圧など' },
       { key: 'psi', sym: 'psi', f: '4.4482216152605/0.00064516', def: '1ポンドの重さ（4.4482216152605N）が 1平方インチにかかる', note: 'アメリカのタイヤの空気圧など' },
@@ -259,6 +333,21 @@ const RAW = [
     ],
   },
   {
+    key: 'amount', name: '物質量', base: 'mol', from: 'g', to: 'mol', molar: true,
+    hint: '1 mol ＝ 6.02214076 × 10²³ 個。鉛筆の「1ダース ＝ 12本」のように、とても小さい粒（原子・分子）をまとめて数える単位です',
+    units: [
+      { key: 'mol', sym: 'mol', read: 'モル', f: '1', note: '粒（原子や分子）が 6.02214076 × 10²³ 個 あつまった量' },
+      { key: 'mmol', sym: 'mmol', f: '0.001' },
+      { key: 'umol', sym: 'μmol', f: '0.000001' },
+      { key: 'kmol', sym: 'kmol', f: '1000' },
+      { key: 'n', sym: '個', read: '粒の数', f: '1/602214076000000000000000', def: '1 ÷ (6.02214076 × 10²³) mol（アボガドロ定数。2019年から ちょうどの数）', note: '原子や分子の数。とても大きいので 10²³ の形で出ます' },
+      { key: 'gasL', sym: 'L（気体）', read: '0℃・1気圧', f: '101325/2271095.464148557506', def: '1 ÷ 22.41396954… mol（0℃・1気圧の気体は 1 mol ＝ 22.41396954… L。気体定数 × 273.15K ÷ 101325Pa）', note: '気体の体積は温度と圧力で変わります（25℃ なら 1 mol で 約24.5L）。学校では 22.4L で計算することが多いです' },
+      { key: 'g', sym: 'g', molar: '1', note: '重さと mol の変換は、物質によって変わります（上の「1 mol の重さ」でえらぶ）' },
+      { key: 'mg', sym: 'mg', molar: '0.001' },
+      { key: 'kg', sym: 'kg', molar: '1000' },
+    ],
+  },
+  {
     key: 'fuel', name: '燃費', base: 'km/L', from: 'kmL', to: 'l100',
     hint: 'km/L と mpg は大きいほど、L/100km は小さいほど 燃費がよい',
     units: [
@@ -266,6 +355,19 @@ const RAW = [
       { key: 'l100', sym: 'L/100km', inv: '100', def: '100km 走るのに使う燃料 ＝ 100 ÷（km/L）', note: 'ヨーロッパなどの表し方。小さいほど燃費がよい（割り算で変換します）' },
       { key: 'mpg', sym: 'mpg（米）', f: '1.609344/3.785411784', def: '1ガロン（3.785411784L）で走れるマイル（1.609344km）', note: 'アメリカのガロンでの mpg' },
       { key: 'mpguk', sym: 'mpg（英）', f: '1.609344/4.54609', def: '1ガロン（4.54609L）で走れるマイル（1.609344km）', note: 'イギリスのガロンは大きいので、同じ車でも数字が大きくなります' },
+    ],
+  },
+  {
+    key: 'quake', name: '地震', base: 'J', from: 'M', to: 'TJ', positive: 'エネルギー',
+    hint: 'マグニチュードが 1 大きいとエネルギーは 約32倍、2 大きいと 1000倍。震度（その場所の揺れ）は、マグニチュードからは決まりません',
+    units: [
+      { key: 'M', sym: 'M', read: 'マグニチュード', log: { a: '1.5', b: '4.8' }, def: 'エネルギー（J）＝ 10^(1.5 × M ＋ 4.8)（グーテンベルグ・リヒターの式。目安の式です）', note: '地震そのものの大きさ。震度は、震源からの距離や地面のかたさで場所ごとに変わるので、ここでは出せません' },
+      { key: 'J', sym: 'J', read: 'ジュール', f: '1' },
+      { key: 'GJ', sym: 'GJ', read: 'ギガジュール', f: '1000000000', def: '10億 J' },
+      { key: 'TJ', sym: 'TJ', read: 'テラジュール', f: '1000000000000', def: '1兆 J' },
+      { key: 'PJ', sym: 'PJ', read: 'ペタジュール', f: '1000000000000000', def: '1000兆 J' },
+      { key: 'kWh', sym: 'kWh', f: '3600000', def: '1kW を1時間', note: '電気の量（電気代の単位）でくらべると' },
+      { key: 'tnt', sym: 'TNT火薬（トン）', f: '4184000000', def: '4.184 × 10⁹ J（決めた値）', note: '大きなエネルギーをくらべるときに使う単位' },
     ],
   },
   {
@@ -292,42 +394,140 @@ const RAW = [
   },
 ];
 
+// ---------------------------------------------------------
+// 物質量（mol）の重さ：1 mol が何 g か（モル質量）
+//   原子量 H 1.008・C 12.011・N 14.007・O 15.999・Na 22.990・S 32.06・Cl 35.45・Ca 40.078
+//   ・Fe 55.845・Cu 63.546・Au 196.97 で計算した値
+// ---------------------------------------------------------
+export const SUBSTANCES = [
+  { key: 'water', name: '水', formula: 'H₂O', m: '18.015' },
+  { key: 'co2', name: '二酸化炭素', formula: 'CO₂', m: '44.009' },
+  { key: 'o2', name: '酸素', formula: 'O₂', m: '31.998' },
+  { key: 'n2', name: '窒素', formula: 'N₂', m: '28.014' },
+  { key: 'h2', name: '水素', formula: 'H₂', m: '2.016' },
+  { key: 'c', name: '炭素', formula: 'C', m: '12.011' },
+  { key: 'fe', name: '鉄', formula: 'Fe', m: '55.845' },
+  { key: 'cu', name: '銅', formula: 'Cu', m: '63.546' },
+  { key: 'au', name: '金', formula: 'Au', m: '196.97' },
+  { key: 'nacl', name: '食塩（塩化ナトリウム）', formula: 'NaCl', m: '58.44' },
+  { key: 'naoh', name: '水酸化ナトリウム', formula: 'NaOH', m: '39.997' },
+  { key: 'hcl', name: '塩化水素', formula: 'HCl', m: '36.46' },
+  { key: 'h2so4', name: '硫酸', formula: 'H₂SO₄', m: '98.07' },
+  { key: 'nh3', name: 'アンモニア', formula: 'NH₃', m: '17.031' },
+  { key: 'ch4', name: 'メタン', formula: 'CH₄', m: '16.043' },
+  { key: 'caco3', name: '炭酸カルシウム', formula: 'CaCO₃', m: '100.086' },
+  { key: 'etoh', name: 'エタノール', formula: 'C₂H₅OH', m: '46.069' },
+  { key: 'glc', name: 'ブドウ糖', formula: 'C₆H₁₂O₆', m: '180.156' },
+  { key: 'suc', name: '砂糖（ショ糖）', formula: 'C₁₂H₂₂O₁₁', m: '342.297' },
+];
+export const DEFAULT_SUBSTANCE = { key: 'water' };
+
+// 自分で打つ 1 mol の重さ（g）の文字として正しいか（整数9桁・小数6桁まで、0 より大きい）
+export function validMolarText(text) {
+  if (typeof text !== 'string' || !/^\d{1,9}(\.\d{1,6})?$/.test(text)) return false;
+  return N.sign(N.parseDecimal(text)) > 0;
+}
+
+// えらんだ物質（{ key } か { key: 'custom', m: '40' }）→ { name, formula, m, custom }
+export function substanceOf(sel) {
+  if (sel?.key === 'custom' && validMolarText(sel.m)) return { key: 'custom', name: '自分で打った物質', formula: '', m: sel.m, custom: true };
+  return SUBSTANCES.find((s) => s.key === sel?.key) ?? SUBSTANCES[0];
+}
+
+// 物質の短い名前（「水 H₂O」「1 mol ＝ 40 g の物質」）
+export const substanceLabel = (s) => (s.custom ? `1 mol ＝ ${F.groupNumberText(s.m)} g の物質` : `${s.name} ${s.formula}`);
+
+// 重さの単位（molar）を、その物質の大きさにする
+function molarFields(u, s) {
+  const M = N.parseDecimal(s.m);
+  const inUnit = factorText(N.div(M, u.molar)); // 1 mol がこの単位でいくつか（g なら 18.015）
+  return {
+    f: N.div(u.molar, M),
+    molText: inUnit, // 検算の式は「g ÷ 18.015」「mol × 18.015」で見せる
+    read: substanceLabel(s),
+    def: `1 ÷ ${inUnit} mol（${s.custom ? 'この物質' : substanceLabel(s)} は 1 mol ＝ ${inUnit} ${u.sym}）`,
+  };
+}
+
+// 物質量の種類を、えらんだ物質で（重さの単位の大きさが変わる）
+export function withMolar(cat, sel) {
+  if (!cat.molar) return cat;
+  const s = substanceOf(sel);
+  return { ...cat, substance: s, units: cat.units.map((u) => (u.molar ? { ...u, ...molarFields(u, s) } : u)) };
+}
+
 // 分数を先に作っておく
-export const CATS = RAW.map((c) => ({
-  ...c,
-  units: c.units.map((u) => {
-    if (u.a !== undefined) return { ...u, a: q(u.a), b: q(u.b), affine: true };
-    // 逆数の単位（燃費の L/100km）：基準 ＝ inv ÷ 数
-    if (u.inv !== undefined) return { ...u, inv: q(u.inv), invText: u.inv };
-    return { ...u, f: q(u.f), ...(u.f.includes('π') ? { ftext: u.f, approx: true } : {}) };
-  }),
-}));
+export const CATS = RAW.map((c) => {
+  const cat = {
+    ...c,
+    units: c.units.map((u) => {
+      if (u.a !== undefined) return { ...u, a: q(u.a), b: q(u.b), affine: true };
+      // 逆数の単位（燃費の L/100km）：基準 ＝ inv ÷ 数
+      if (u.inv !== undefined) return { ...u, inv: q(u.inv), invText: u.inv };
+      // 対数の単位（マグニチュード）：基準 ＝ 10^(a × 数 ＋ b)
+      if (u.log !== undefined) return { ...u, log: { a: q(u.log.a), b: q(u.log.b), at: u.log.a, bt: u.log.b }, approx: true, approxWhy: '10 の小数乗と log（80桁で計算した概数）' };
+      // 重さ ↔ 物質量：大きさは物質でちがう（ここでは水。画面では withMolar で入れかえる）
+      if (u.molar !== undefined) return { ...u, molar: q(u.molar) };
+      return { ...u, f: q(u.f), ...(u.f.includes('π') ? { ftext: u.f, approx: true, approxWhy: 'π（80桁で計算した概数）' } : {}) };
+    }),
+  };
+  return cat.molar ? withMolar(cat, DEFAULT_SUBSTANCE) : cat;
+});
 
 export const catByKey = (key) => CATS.find((c) => c.key === key) ?? null;
 export const unitOf = (cat, key) => cat.units.find((u) => u.key === key) ?? null;
 export const baseUnit = (cat) => cat.units.find((u) => u.sym === cat.base);
 
+// ---------------------------------------------------------
+// 対数の単位（マグニチュード）の計算
+// ---------------------------------------------------------
+const TEN = N.frac(10n);
+
+// 10 のちょうど何乗か（ちがえば null）
+function powerOfTen(x) {
+  if (!x.q || x.n <= 0n) return null;
+  if (x.n === 1n && /^10*$/.test(x.d.toString())) return -(x.d.toString().length - 1);
+  if (x.d === 1n && /^10*$/.test(x.n.toString())) return x.n.toString().length - 1;
+  return null;
+}
+
+// log₁₀ x（10 のちょうど何乗かなら、ちょうどの数）
+export function log10(x) {
+  const k = powerOfTen(x);
+  if (k !== null) return N.frac(BigInt(k));
+  const p = N.P + 10;
+  return N.toApprox(N.div(N.ln(x, p), N.ln(TEN, p), p), N.P);
+}
+
+// 10 の何乗にするか（a × 数 ＋ b）
+export const logExponent = (u, x) => N.add(N.mul(u.log.a, x), u.log.b);
+
 // 打った数 → 基準の単位
 export function toBase(u, x) {
   if (u.inv) return N.div(u.inv, x);
+  if (u.log) return N.pow(TEN, logExponent(u, x));
   return u.affine ? N.add(N.mul(x, u.a), u.b) : N.mul(x, u.f);
 }
 
 // 基準の単位 → その単位
 export function fromBase(u, y) {
   if (u.inv) return N.div(u.inv, y);
+  if (u.log) return N.div(N.sub(log10(y), u.log.b), u.log.a);
   return u.affine ? N.div(N.sub(y, u.b), u.a) : N.div(y, u.f);
 }
 
 const ABS_ZERO = q('-273.15');
+const LOG_MAX = N.frac(100n); // マグニチュードは −100〜100 まで
 
 // 1つの数を、その種類の全部の単位に
 //   返す値：{ base, values: Map(単位の key → 数) } / { error }
 export function convertAll(cat, fromKey, x) {
   const from = unitOf(cat, fromKey);
-  // 逆数の単位がある種類（燃費）は、0 や マイナスだと割り算ができない
-  if (cat.units.some((u) => u.inv) && N.sign(x) <= 0) {
-    return { error: `${cat.name}は 0 より大きい数で打ってください` };
+  if (from.log) {
+    if (N.cmp(N.absNum(x), LOG_MAX) > 0) return { error: `${from.read ?? from.sym}は −100〜100 の数で打ってください` };
+  } else if (cat.units.some((u) => u.inv || u.log) && N.sign(x) <= 0) {
+    // 逆数の単位（燃費）は割り算、対数の単位（地震）は log なので、0 や マイナスだと計算できない
+    return { error: `${cat.positive ?? cat.name}は 0 より大きい数で打ってください` };
   }
   const base = toBase(from, x);
   if (cat.key === 'temp' && N.cmp(base, ABS_ZERO) < 0) {

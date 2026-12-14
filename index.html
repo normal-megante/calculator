@@ -498,6 +498,7 @@
           <button type="button" class="sum-total u-main" id="unitMain" aria-label="答え（タップでくわしい表示）"></button>
           <div class="sum-tax" id="unitSub"></div>
         </section>
+        <button type="button" class="u-molar" id="unitMolar" hidden aria-label="1 mol の重さ（物質）を変える"></button>
         <div class="u-rows" id="unitRows" aria-label="ほかの単位（タップで答えの単位に）"></div>
       </div>
 
@@ -1039,6 +1040,29 @@
       <div class="sheet-actions">
         <button type="button" class="ghost" data-close>やめる</button>
         <button type="submit" class="primary" id="nameSave">保存</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 単位の物質量（mol）：1 mol の重さ（物質をえらぶ・自分で打つ） -->
+  <dialog class="sheet" id="molarDialog" aria-labelledby="molarTitle">
+    <form method="dialog" id="molarForm">
+      <div class="sheet-head">
+        <h2 id="molarTitle">1 mol の重さ（物質をえらぶ）</h2>
+        <button type="button" class="bar-btn icon" data-close aria-label="閉じる">✕</button>
+      </div>
+      <p class="hint">g と mol の変換に使います。1 mol の重さ（モル質量）は物質ごとにちがいます。</p>
+      <div class="molar-list" id="molarList"></div>
+      <p class="hint">原子量 H 1.008・C 12.011・N 14.007・O 15.999・Na 22.990・Cl 35.45 などで計算した値です。</p>
+      <label class="field">
+        <span>自分で打つ（1 mol が何 g か）</span>
+        <input type="text" id="molarInput" inputmode="decimal" maxlength="20" placeholder="例：40（g は打たなくてよい）" autocomplete="off">
+      </label>
+      <p class="hint error-text" id="molarError" hidden></p>
+      <p class="hint">学校の問題で原子量（H＝1、C＝12、O＝16 など）が決まっているときは、その原子量で足した数をここに打ちます（水 H₂O なら 1×2＋16 ＝ 18）。</p>
+      <div class="sheet-actions">
+        <button type="button" class="ghost" data-close>やめる</button>
+        <button type="submit" class="primary">この重さにする</button>
       </div>
     </form>
   </dialog>

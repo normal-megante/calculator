@@ -192,13 +192,13 @@ function renderExpr(container, items, { caret = null, tail = null } = {}) {
   container.replaceChildren(frag);
 }
 
-// 答えの欄と、その下の形（2:15 ・ 2.25時間 ・ 135分）
+// 答えの欄と、その下の形（2:15 ・ 2.25時間 ・ 135分 ・ 8,100秒）
 function showValue(value, dur, maxPx, minPx, notes) {
   const resultEl = $('#timeResult');
   resultEl.classList.remove('error');
   if (dur) {
     resultEl.textContent = T.durText(value);
-    $('#timeForms').textContent = [T.clockText(value), T.hoursText(value), T.minutesText(value)].join(' ・ ');
+    $('#timeForms').textContent = [T.clockText(value), T.hoursText(value), T.minutesText(value), T.secondsText(value)].join(' ・ ');
     if (N.cmp(N.absNum(value), N.frac(86400n)) >= 0) notes.push(`＝ ${T.durText(value, { days: true })}`);
   } else {
     resultEl.textContent = T.scalarText(value);

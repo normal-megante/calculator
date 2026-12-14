@@ -23,11 +23,12 @@ const st = {
   cat: U.CATS[0].key,
   per: Object.fromEntries(U.CATS.map((c) => [c.key, blank(c)])), // 種類ごとの、単位と打った数
   fresh: false,
+  substance: { ...U.DEFAULT_SUBSTANCE }, // 物質量（mol）の重さに使う物質（{ key } か { key: 'custom', m: '40' }）
 };
 let hooks = {};
 
 const reject = (target) => shake(target, hooks.settings());
-const cat = () => U.catByKey(st.cat);
+const cat = () => U.withMolar(U.catByKey(st.cat), st.substance);
 const per = () => st.per[st.cat];
 
 // ---------------------------------------------------------
@@ -35,7 +36,7 @@ const per = () => st.per[st.cat];
 // ---------------------------------------------------------
 function save() {
   try {
-    localStorage.setItem(STORE_KEY, JSON.stringify({ cat: st.cat, per: st.per }));
+    localStorage.setItem(STORE_KEY, JSON.stringify({ cat: st.cat, per: st.per, substance: st.substance }));
   } catch {
     // 保存できなくても、いまの計算には困らない
   }
@@ -46,6 +47,10 @@ function load() {
     const s = JSON.parse(localStorage.getItem(STORE_KEY) ?? 'null');
     if (!s || typeof s !== 'object') return;
     if (U.catByKey(s.cat)) st.cat = s.cat;
+    const sub = s.substance;
+    if (sub?.key === 'custom' ? U.validMolarText(sub.m) : U.SUBSTANCES.some((x) => x.key === sub?.key)) {
+      st.substance = sub.key === 'custom' ? { key: 'custom', m: sub.m } : { key: sub.key };
+    }
     for (const c of U.CATS) {
       const p = s.per?.[c.key];
       if (!p || typeof p !== 'object') continue;
@@ -116,6 +121,7 @@ function render() {
     b.setAttribute('aria-selected', String(b.dataset.cat === st.cat));
   }
   renderCard(r);
+  renderMolar(c);
   renderRows(r);
 
   // 打つ数の欄
@@ -166,9 +172,68 @@ function renderCard(r) {
   main.disabled = false;
   // 見たい単位の 1 は、打った単位でいくつか
   const one = U.convert(c, to.key, from.key, N.ONE);
-  $('#unitSub').textContent = to.affine || to.inv || from.inv
-    ?`${inputText(p)} ${from.sym} は ${v.text} ${to.sym}`
+  $('#unitSub').textContent = to.affine || to.inv || from.inv || to.log || from.log
+    ? `${inputText(p)} ${from.sym} は ${v.text} ${to.sym}`
     : `${inputText(p)} ${from.sym} ＝ ${v.text} ${to.sym}（1${to.sym} ＝ ${U.valueText(one).text} ${from.sym}）`;
+}
+
+// 物質量（mol）のときだけ：「1 mol の重さ：水 H₂O ＝ 18.015 g　変える」
+function renderMolar(c) {
+  const b = $('#unitMolar');
+  b.hidden = !c.molar;
+  if (!c.molar) return;
+  const s = c.substance;
+  b.replaceChildren(
+    el('span', 'u-molar-k', '1 mol の重さ'),
+    el('b', '', s.custom ? `${F.groupNumberText(s.m)} g（自分で打った数）` : `${s.name} ${s.formula} ＝ ${F.groupNumberText(s.m)} g`),
+    el('span', 'u-molar-go', '変える ›'),
+  );
+}
+
+// 物質をえらぶ画面
+function openMolar() {
+  const s = U.substanceOf(st.substance);
+  const list = $('#molarList');
+  list.replaceChildren(...U.SUBSTANCES.map((x) => {
+    const b = button(`molar-item${!s.custom && x.key === s.key ? ' on' : ''}`);
+    b.dataset.sub = x.key;
+    b.setAttribute('aria-pressed', String(!s.custom && x.key === s.key));
+    b.append(el('span', '', x.name), el('small', '', x.formula), el('b', '', `${x.m} g`));
+    return b;
+  }));
+  const input = $('#molarInput');
+  input.value = s.custom ? s.m : '';
+  setMolarError('');
+  const dialog = $('#molarDialog');
+  if (!dialog.open) dialog.showModal();
+  list.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
+}
+
+function setMolarError(text) {
+  const p = $('#molarError');
+  p.textContent = text;
+  p.hidden = !text;
+}
+
+function pickSubstance(sub) {
+  st.substance = sub;
+  $('#molarDialog').close();
+  render();
+}
+
+// 自分で打った 1 mol の重さ（全角の数字や「,」も読む）
+function saveCustomMolar() {
+  const text = $('#molarInput').value
+    .replace(/[０-９．]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+    .replace(/[,，\s]/g, '')
+    .replace(/g\/?mol$|g$/i, '');
+  if (!U.validMolarText(text)) {
+    setMolarError('0 より大きい数を打ってください（例：40、58.44。整数9桁・小数6桁まで）');
+    return;
+  }
+  // 一覧の物質と同じ数なら、その物質に
+  const same = U.SUBSTANCES.find((x) => N.cmp(N.parseDecimal(x.m), N.parseDecimal(text)) === 0);
+  pickSubstance(same ? { key: same.key } : { key: 'custom', m: text.replace(/^0+(?=\d)/, '') });
 }
 
 function renderRows(r) {
@@ -323,11 +388,15 @@ const TEMP_FROM_BASE = {
 function toBaseLine(u, x, y, base) {
   if (u.affine) return TEMP_TO_BASE[u.key](x, y);
   if (u.inv) return `${u.invText} ÷ ${minus(x)} ${u.sym} ＝ ${t(y)} ${base.sym}`;
+  if (u.log) return `10^(${u.log.at} × ${minus(x)} ＋ ${u.log.bt}) ＝ 10^${minus(U.logExponent(u, x))} ＝ ${t(y)} ${base.sym}`;
+  if (u.molText) return `${minus(x)} ${u.sym} ÷ ${u.molText} ＝ ${t(y)} ${base.sym}`;
   return `${minus(x)} ${u.sym} × ${U.factorLabel(u)} ＝ ${t(y)} ${base.sym}`;
 }
 function fromBaseLine(u, y, z, base) {
   if (u.affine) return TEMP_FROM_BASE[u.key](y, z);
   if (u.inv) return `${u.invText} ÷ ${minus(y)} ${base.sym} ＝ ${t(z)} ${u.sym}`;
+  if (u.log) return `(log₁₀ ${t(y)} − ${u.log.bt}) ÷ ${u.log.at} ＝ (${t(U.log10(y))} − ${u.log.bt}) ÷ ${u.log.at} ＝ ${t(z)} ${u.sym}`;
+  if (u.molText) return `${minus(y)} ${base.sym} × ${u.molText} ＝ ${t(z)} ${u.sym}`;
   return `${minus(y)} ${base.sym} ÷ ${U.factorLabel(u)} ＝ ${t(z)} ${u.sym}`;
 }
 
@@ -365,7 +434,7 @@ function openUnitCheck() {
   if (to.key !== base.key) go.append(line(fromBaseLine(to, y, answer, base)));
   const approx = from.approx || to.approx;
   go.append(el('p', 'hint', approx
-    ? `${c.name}は ${base.sym} を基準にして、いったん ${base.sym} にしてから変換しています。${[from, to].filter((u) => u.approx).map((u) => u.sym).join('・')} は π（80桁で計算した概数）を使うので、答えは概数です（上から50桁を出しています）。`
+    ? `${c.name}は ${base.sym} を基準にして、いったん ${base.sym} にしてから変換しています。${[from, to].filter((u, i, list) => u.approx && list.findIndex((v) => v.key === u.key) === i).map((u) => `${u.sym} は ${u.approxWhy}`).join('、')}を使うので、答えは概数です（上から50桁を出しています）。`
     : `${c.name}は ${base.sym} を基準にして、いったん ${base.sym} にしてから変換しています。分数のまま計算するので、途中で誤差は出ません。`));
   const path = [from, base, to].filter((u, i, list) => i === 0 || u.key !== list[i - 1].key).map((u) => u.sym);
   body.append(section(`1. ${path.join(' → ')}`, go));
@@ -388,7 +457,7 @@ function openUnitCheck() {
   const defs = el('div');
   for (const u of [from, to]) {
     if (u.key === base.key) continue;
-    if (u.affine || u.inv) defs.append(line(`${u.sym}：${u.def}`));
+    if (u.affine || u.inv || u.log) defs.append(line(`${u.sym}：${u.def}`));
     else if (u.def) defs.append(line(`1 ${u.sym} ＝ ${u.def}`), line(`　 ＝ ${factorWithUnit(u, base.sym)}`));
     else defs.append(line(`1 ${u.sym} ＝ ${factorWithUnit(u, base.sym)}`));
     if (u.note) defs.append(el('p', 'hint', `${u.sym}：${u.note}`));
@@ -446,6 +515,20 @@ export function initUnit(h) {
     openDetail(r.answer, { name: `${inputText(r.p)}${r.from.sym} → ${r.to.sym}` });
   });
   $('#btnUnitCheck').addEventListener('click', openUnitCheck);
+  // 物質量（mol）の「1 mol の重さ」
+  $('#unitMolar').addEventListener('click', openMolar);
+  $('#molarList').addEventListener('click', (event) => {
+    const b = event.target.closest('[data-sub]');
+    if (b) pickSubstance({ key: b.dataset.sub });
+  });
+  $('#molarForm').addEventListener('submit', (event) => {
+    event.preventDefault();
+    saveCustomMolar();
+  });
+  $('#molarInput').addEventListener('input', () => setMolarError(''));
+  $('#molarDialog').addEventListener('click', (event) => {
+    if (event.target.closest('[data-close]')) $('#molarDialog').close();
+  });
   $('#btnUnitToCalc').addEventListener('click', () => {
     const r = current();
     if (r.error) return;
