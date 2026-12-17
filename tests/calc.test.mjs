@@ -321,6 +321,16 @@ test('貼り付け：いろいろな書き方を読む', () => {
   assert.equal(t('2⁻²'), '2^(−2)');
   assert.equal(t('1.5E3'), '1.5×10^3');
   assert.equal(t('1E-5'), '1×10^(−5)');
+  // 小文字の e も、数のすぐ後ろで数字が続けば 10 の〜乗（くわしい表示の「コピー」の形）
+  assert.equal(t('1.5e3'), '1.5×10^3');
+  assert.equal(t('-1.2e-30'), '−1.2×10^(−30)');
+  assert.equal(t('2.5e+8'), '2.5×10^8');
+  assert.equal(t('6.02e23×2'), '6.02×10^23×2');
+  // それ以外の e はネイピア数
+  assert.equal(t('2e'), '2e');
+  assert.equal(t('e+1'), 'e+1');
+  assert.equal(t('2×e+3'), '2×e+3');
+  assert.equal(t('3e^(2)'), '3e^(2)');
   assert.equal(t('SIN(30)+cos(60)'), 'sin(30)+cos(60)');
   assert.equal(t('sin⁻¹(0.5)'), 'asin(0.5)');
   assert.equal(t('arctan(1)'), 'atan(1)');
@@ -343,10 +353,26 @@ test('コピーした式を貼り付けると、同じ式にもどる', () => {
     ['sin(', '3', '0', ')', '+', 'asin(', '1', ')'], ['root(', '3', ',', '8', ')'], ['gcd(', '1', '2', ',', '1', '8', ')'],
     ['hf(', '3', ')', '+', 'Γ(', '5', ')', '+', '5', '!!', '+', '7', '#'], ['1', '0', '⁻¹', '+', '2', 'mod', '3'],
     ['π', '+', 'e', '+', '5', 'C', '2', '+', '5', 'P', '2'], ['2', '^', '(', '1', '+', '2', ')'],
+    ['2', 'e'], ['2', 'e', '×', '3'], ['2', 'e', '−', 'π'],
   ];
   for (const list of cases) {
     assert.deepEqual(textToItems(itemsToCopyText(list, F.pasteText)), list, itemsToCopyText(list, F.pasteText));
   }
+  // 数の後ろの e の後ろに数が続くときは「×e」（1.5e3 のような 10 の〜乗とまちがえないように）
+  assert.equal(itemsToCopyText(['2', 'e', '+', '3'], F.pasteText), '2×e+3');
+  assert.equal(itemsToCopyText(['2', 'e', '3'], F.pasteText), '2×e3');
+  assert.equal(val(textToItems(itemsToCopyText(['2', 'e', '+', '3'], F.pasteText))), val(['2', 'e', '+', '3']));
+});
+
+test('くわしい表示の「コピー」（1.2e-30 の形）を貼り付けると、同じ数', () => {
+  const tiny = N.neg(evaluate(['√', '2', '÷', '1', '0', '^', '3', '0']).value);
+  const plain = F.fullDigits(tiny).plain;
+  assert.match(plain, /^-1\.41421356\d+e-30$/);                // マイナスはどれも「-」（ほかのアプリでも読める）
+  assert.equal(val(textToItems(plain)), F.compact(tiny, 30).text);
+  const huge = evaluate(['√', '2', '×', '1', '0', '^', '8', '0']).value;
+  const hp = F.fullDigits(huge).plain;
+  assert.match(hp, /^1\.41421356\d+e80$/);
+  assert.equal(val(textToItems(hp)), F.compact(huge, 30).text);
 });
 
 test('コピー：答えの部品は数で（割り切れなければ 1÷3 のまま、ぴったり）', () => {

@@ -159,7 +159,8 @@ export function fullDigits(x) {
 }
 
 function plainOf(text) {
-  return text.replace(/,/g, '').replace(/…$/, '').replace(MINUS, '-').replace('×10^', 'e');
+  // −1.2×10^−30 → -1.2e-30（ほかのアプリでも読める形。この電卓に貼り付けても 10 の〜乗として読む）
+  return text.replace(/,/g, '').replace(/…$/, '').replaceAll(MINUS, '-').replace('×10^', 'e');
 }
 
 // 式に貼り付けられる数の書き方（コピー用。ステップ18）

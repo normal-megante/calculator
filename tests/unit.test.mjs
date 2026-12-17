@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import * as N from '../js/num.js';
 import {
   CATS, catByKey, unitOf, baseUnit, convert, convertAll, toBase, fromBase, valueText, plainDecimal, factorText,
-  factorLabel, sameValue, dmsText, withMolar, substanceOf, validMolarText, SUBSTANCES, log10,
+  factorLabel, sameValue, dmsText, withMolar, substanceOf, validMolarText, SUBSTANCES, log10, buaiText,
 } from '../js/unit.js';
 
 const d = (t) => N.parseDecimal(t);
@@ -297,4 +297,24 @@ test('地震：マグニチュードとエネルギー（10 の累乗）', () =>
   assert.ok(!convertAll(quake, 'M', d('-2')).error);         // 小さい地震はマイナスもある
   assert.ok(convertAll(quake, 'M', d('101')).error);
   assert.equal(log10(d('0.001')).n, -3n);
+});
+
+test('割合：毛・糸・忽と、歩合の言い方（3割2分5厘）', () => {
+  eq(conv('ratio', 'rin', 'mo', '1'), d('10'));
+  eq(conv('ratio', 'mo', 'shi', '1'), d('10'));
+  eq(conv('ratio', 'shi', 'kotsu', '1'), d('10'));
+  eq(conv('ratio', 'kotsu', 'ppm', '1'), d('1'));            // 1忽 ＝ 100万分の1 ＝ 1ppm
+  assert.equal(buaiText(d('3.25')), '3割2分5厘');
+  assert.equal(buaiText(d('3.05')), '3割5厘');                 // 0 の位は言わない
+  assert.equal(buaiText(d('1.23456')), '1割2分3厘4毛5糸6忽');
+  assert.equal(buaiText(d('0.001')), '1毛');                    // 0.001割 ＝ 0.0001 ＝ 1毛
+  assert.equal(buaiText(d('12')), '12割');
+  assert.equal(buaiText(N.ZERO), '0割');
+  assert.equal(buaiText(N.frac(10n, 3n)), '約 3割3分3厘3毛3糸3忽');
+  assert.equal(buaiText(d('0.0000001')), '約 0割');
+  assert.equal(buaiText(N.neg(d('0.5'))), '−5分');
+  assert.equal(buaiText(d('2000000000000')), null);
+  // 割の行は、打った数をいろいろな単位で（35% → 3割5分）
+  const r = convertAll(catByKey('ratio'), 'pct', d('35'));
+  assert.equal(buaiText(r.values.get('wari')), '3割5分');
 });

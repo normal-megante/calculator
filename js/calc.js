@@ -588,6 +588,12 @@ export function itemsToCopyText(items, refText) {
     }
     if (t === ',') return ', ';
     if (t === 'mod') return ' mod ';
+    // 数のすぐ後ろの e（ネイピア数）の後ろに数が続くときは「×e」と書く
+    //   （「2e3」「2e+3」だと、貼り付けたときに 2×10³ と読まれるので）
+    if (t === 'e' && (isDigit(items[i - 1]) || items[i - 1] === '.')) {
+      const next = items[i + 1];
+      if (isDigit(next) || ((next === '+' || next === '−') && isDigit(items[i + 2]))) return '×e';
+    }
     return tokenText(t);
   }).join('');
 }
@@ -622,7 +628,8 @@ function halfWidth(text) {
 // 貼り付けた文字 → 式の部品の並び。読めなければ CalcError（何が読めないか）を投げる
 //   ・空白・3桁ごとのカンマ（1,234）・「…」は飛ばす
 //   ・「=」があれば、その左の式（左がなければ右）
-//   ・* / - や全角の数字、sin⁻¹( ⁿ√( H( などの画面の書き方、1.5E3（＝1.5×10^3）も読む
+//   ・* / - や全角の数字、sin⁻¹( ⁿ√( H( などの画面の書き方、1.5E3・1.5e3（＝1.5×10^3）も読む
+//     （数のすぐ後ろの e ＋ 数字 だけが 10 の〜乗。ほかの e はネイピア数）
 export function textToItems(text) {
   let s = halfWidth(String(text)).replace(/[\s\u00A0\u3000]+/g, '').replace(/…/g, '');
   if (s.includes('=')) {
@@ -670,9 +677,9 @@ export function textToItems(text) {
       i++;
       continue;
     }
-    // 1.5E3 ＝ 1.5×10^3
-    if (ch === 'E') {
-      const m = /^E([+\-−]?)(\d+)/.exec(s.slice(i));
+    // 1.5E3・1.5e3・1.2e-30 ＝ 1.5×10^3 など（くわしい表示の「コピー」はこの形）
+    if (ch === 'E' || ch === 'e') {
+      const m = /^[Ee]([+\-−]?)(\d+)/.exec(s.slice(i));
       const prev = items[items.length - 1];
       if (m && (isDigit(prev) || prev === '.')) {
         const digits = [...m[2]];

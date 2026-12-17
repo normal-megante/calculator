@@ -14,6 +14,7 @@
 //   def  … その大きさがどこから来たか（検算で見せる）
 //   note … 注意書き（一覧の、その単位のすぐ下に出す）
 //   dms  … 一覧のその単位の下に、度分秒（57°17′44.81″）も出す（角度の「度」）
+//   buai … 一覧のその単位の下に、歩合（3割2分5厘）も出す（割合の「割」）
 //   inv  … 逆数の単位（f のかわりに書く）。基準 ＝ inv ÷ 数（燃費の L/100km ＝ 100 ÷ km/L）
 //   log  … 対数の単位（f のかわりに書く）。基準 ＝ 10^(a × 数 ＋ b)（地震のマグニチュード）。いつも概数
 //   molar… 重さの単位を物質量（mol）にするとき（f のかわりに書く）。g いくつ分か。
@@ -172,13 +173,16 @@ const RAW = [
   },
   {
     key: 'ratio', name: '割合', base: '小数', from: 'wari', to: 'pct',
-    hint: '割合の言い方の変換です。「3割5分」は 3.5割 と打つ（または 35%）',
+    hint: '割合の言い方の変換です。「3割5分」は 3.5割 と打つ（または 35%）。割の行の下に「3割5分」の形も出ます',
     units: [
       { key: 'x', sym: '小数', read: '倍', f: '1', note: '1 で全部（100%）。0.35 なら 35%' },
       { key: 'pct', sym: '%', read: 'パーセント', f: '0.01', def: '100分の1' },
-      { key: 'wari', sym: '割', read: 'わり', f: '0.1', def: '10分の1（10%）' },
+      { key: 'wari', sym: '割', read: 'わり', f: '0.1', def: '10分の1（10%）', buai: true },
       { key: 'bu', sym: '分', read: 'ぶ', f: '0.01', def: '100分の1（1%）', note: '割合の「分（ぶ）」です（「5分5分」の分。時間の分ではありません）' },
       { key: 'rin', sym: '厘', read: 'りん', f: '0.001', def: '1000分の1（0.1%）', note: '打率の「3割2分5厘」の厘' },
+      { key: 'mo', sym: '毛', read: 'もう', f: '0.0001', def: '1万分の1（0.01%）', note: '厘の10分の1。「1割2分3厘4毛」のように細かく言うとき' },
+      { key: 'shi', sym: '糸', read: 'し', f: '0.00001', def: '10万分の1（0.001%）' },
+      { key: 'kotsu', sym: '忽', read: 'こつ', f: '0.000001', def: '100万分の1（0.0001%）', note: 'これより小さい名前（微・繊・沙・塵・埃…）もありますが、割合ではまず使いません' },
       { key: 'permil', sym: '‰', read: 'パーミル', f: '0.001', def: '1000分の1', note: '鉄道の坂の急さなど（1000m 進んで 何m 上がるか）' },
       { key: 'ppm', sym: 'ppm', f: '0.000001', def: '100万分の1', note: '空気の中の二酸化炭素は 約420ppm' },
       { key: 'ppb', sym: 'ppb', f: '0.000000001', def: '10億分の1', note: 'とても少ない量の物質に使います' },
@@ -624,4 +628,37 @@ export function dmsText(deg) {
   const dec = (s100 % 100n).toString().padStart(2, '0').replace(/0+$/, '');
   const sign = neg && n > 0n ? '−' : '';
   return `${exact ? '' : '約 '}${sign}${F.groupInt(d.toString())}°${m}′${sec}${dec ? `.${dec}` : ''}″`;
+}
+
+// 割 → 歩合の言い方（3.254 割 → 「3割2分5厘4毛」）。忽（1割の10万分の1）まで（四捨五入したら「約」）
+//   0 の位は言わない（3.05 割 → 「3割5厘」）。1兆割より大きければ null
+const BUAI = ['割', '分', '厘', '毛', '糸', '忽'];
+const KOTSU = 100000n; // 1割 ＝ 10万忽
+export function buaiText(wari) {
+  const neg = N.sign(wari) < 0;
+  const a = N.absNum(wari);
+  if (N.cmp(a, N.frac(1000000000000n)) > 0) return null;
+  const h = N.mul(a, N.frac(KOTSU));
+  let n;
+  let exact;
+  if (h.q) {
+    n = (2n * h.n + h.d) / (2n * h.d); // 四捨五入
+    exact = h.n % h.d === 0n;
+  } else {
+    const r = N.roundSig(h, N.SHOW);
+    const e = r.exp - r.digits.length;
+    const m = BigInt(r.digits);
+    if (e >= 0) {
+      n = m * 10n ** BigInt(e);
+      exact = r.exact;
+    } else {
+      const den = 10n ** BigInt(-e);
+      n = (2n * m + den) / (2n * den);
+      exact = false;
+    }
+  }
+  if (n === 0n) return exact ? '0割' : '約 0割';
+  const digits = [n / KOTSU, ...(n % KOTSU).toString().padStart(5, '0').split('').map(BigInt)];
+  const parts = digits.map((d, i) => (d === 0n ? '' : `${F.groupInt(d.toString())}${BUAI[i]}`)).join('');
+  return `${exact ? '' : '約 '}${neg ? '−' : ''}${parts}`;
 }

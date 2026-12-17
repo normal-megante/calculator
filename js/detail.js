@@ -82,6 +82,8 @@ export function openDetail(value, { name = '' } = {}) {
   }
   const row = el('div', 'd-row');
   row.append(copyButton(full.plain));
+  // 1.2×10^30 の形の数は「1.2e30」でコピーする（ほかのアプリでも読める形）
+  if (/\de[-\d]/.test(full.plain)) notes.push('コピーすると「×10の〇乗」は e の形（1.2e30 ＝ 1.2×10³⁰）になります。この電卓に貼り付けても、10の〇乗として読みます。');
   const title = full.kind === 'approx' ? '答え（上から50桁）' : '全部の桁';
   body.append(section(title, big, ...notes.map((n) => textEl('p', 'hint', n)), row));
 

@@ -254,6 +254,11 @@ function renderRows(r) {
       const dms = U.dmsText(r.all.values.get(u.key));
       if (dms) b.append(el('small', 'u-note', `度分秒：${dms}`));
     }
+    // 割合の「割」は、歩合の言い方（3割2分5厘）も
+    if (u.buai && !r.error) {
+      const buai = U.buaiText(r.all.values.get(u.key));
+      if (buai) b.append(el('small', 'u-note', `歩合：${buai}`));
+    }
     if (u.note) b.append(el('small', 'u-note', u.note));
     b.setAttribute('aria-pressed', String(u.key === p.to));
     return b;
